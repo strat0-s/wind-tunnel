@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wind tunnel</title>
+<link rel="icon" type="image/png" sizes="64x64" href="assets/favicon.png">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="description" content="A 2D fluid simulation in the browser. Drag in the water to push it, drag the ball to move it.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;700;800&family=Fredoka:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#06456e;--soft:#3d7ea6;--line:rgba(255,255,255,.75);--font:"Segoe UI","Frutiger","Myriad Pro","Nunito Sans",system-ui,sans-serif}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;min-height:100%;color:var(--ink);font:16px/1.55 var(--font)}
+body{background:linear-gradient(180deg,#2aa7ff 0%,#63c9ff 38%,#bdeeff 70%,#e9fbff 100%) fixed;overflow-x:hidden}
+
+/* sky: sun, clouds, bubbles, hills */
+.sun{position:fixed;top:-14vmin;right:-8vmin;width:46vmin;height:46vmin;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.95) 0 14%,rgba(255,252,200,.65) 34%,rgba(255,255,255,0) 68%);pointer-events:none}
+.cloud{position:fixed;height:8vmin;border-radius:99px;background:linear-gradient(#fff,#e9f8ff);filter:blur(3px);opacity:.85;pointer-events:none;animation:drift linear infinite}
+.cloud::before,.cloud::after{content:"";position:absolute;background:inherit;border-radius:50%}
+.cloud::before{width:55%;height:150%;left:12%;top:-60%}.cloud::after{width:40%;height:120%;right:14%;top:-40%}
+@keyframes drift{from{transform:translateX(-30vw)}to{transform:translateX(130vw)}}
+.bubble{position:fixed;bottom:-140px;border-radius:50%;pointer-events:none;border:1px solid rgba(255,255,255,.75);
+  background:radial-gradient(circle at 30% 28%,rgba(255,255,255,.95) 0 7%,rgba(255,255,255,.25) 26%,rgba(140,225,255,.14) 62%,rgba(255,255,255,.55) 100%);
+  box-shadow:inset 0 0 18px rgba(255,255,255,.55),0 4px 14px rgba(0,110,190,.18);animation:rise linear infinite}
+@keyframes rise{0%{transform:translate(0,0)}25%{transform:translate(18px,-30vh)}50%{transform:translate(-14px,-62vh)}75%{transform:translate(16px,-96vh)}100%{transform:translate(0,-135vh)}}
+.hills{position:fixed;left:0;bottom:0;width:100%;height:24vh;pointer-events:none;z-index:0;display:block}
+
+main{position:relative;z-index:1;max-width:1040px;margin:0 auto;padding:5vh 18px 16vh}
+.title{margin:0;text-align:center;font-weight:800;letter-spacing:-.02em;font-size:clamp(2.6rem,9vw,5.6rem);line-height:1.05;
+  background:linear-gradient(#fff 0%,#c9f3ff 40%,#4cc3ff 52%,#1f8fe6 100%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:1px rgba(255,255,255,.55);
+  filter:drop-shadow(0 2px 0 rgba(0,80,150,.35)) drop-shadow(0 10px 16px rgba(0,110,200,.35))}
+.sub{display:block;width:max-content;max-width:100%;margin:10px auto 26px;padding:6px 18px;border-radius:99px;color:var(--ink);font-weight:700;font-size:.95rem;
+  background:linear-gradient(rgba(255,255,255,.9),rgba(190,238,255,.55));border:1px solid var(--line);box-shadow:inset 0 1px 0 #fff,0 3px 10px rgba(0,110,190,.2)}
+
+.glass{position:relative;border-radius:22px;padding:14px;margin-top:18px;border:1px solid var(--line);
+  background:linear-gradient(rgba(255,255,255,.55),rgba(215,245,255,.3));-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -2px 6px rgba(80,170,230,.25),0 14px 34px rgba(0,100,180,.25)}
+.glass::before{content:"";position:absolute;left:10px;right:10px;top:4px;height:38%;border-radius:18px 18px 60% 60%/18px 18px 100% 100%;background:linear-gradient(rgba(255,255,255,.7),rgba(255,255,255,0));pointer-events:none}
+.stage{padding:10px}
+.water{position:relative;border-radius:16px;overflow:hidden;line-height:0;background:#000;box-shadow:inset 0 3px 14px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.9)}
+canvas{width:100%;height:auto;display:block}
+#grab{position:absolute;touch-action:none;cursor:grab;border-radius:50%}#grab:active{cursor:grabbing}
+
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px 22px;align-items:center}
+.ctl{display:grid;grid-template-columns:1fr auto;gap:2px 8px;font-weight:700;font-size:.9rem}
+.ctl output{color:var(--soft);font-weight:700;font-variant-numeric:tabular-nums}.ctl input{grid-column:1/3}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:16px;border-radius:99px;background:linear-gradient(#bfe6fb,#f4fcff);box-shadow:inset 0 2px 5px rgba(0,70,130,.4),0 1px 0 #fff;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;border:1px solid #0a6bb8;cursor:pointer;
+  background:radial-gradient(circle at 35% 28%,#fff 0 10%,#9cefff 30%,#21a8ee 68%,#0a6bb8 100%);box-shadow:0 3px 7px rgba(0,80,150,.5),inset 0 -3px 5px rgba(0,60,130,.35)}
+input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;border:1px solid #0a6bb8;cursor:pointer;background:radial-gradient(circle at 35% 28%,#fff 0 10%,#9cefff 30%,#21a8ee 68%,#0a6bb8 100%);box-shadow:0 3px 7px rgba(0,80,150,.5)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+button,select{font:700 .92rem var(--font);color:var(--ink);cursor:pointer;border-radius:99px;padding:8px 20px;border:1px solid #1a8cc8;text-shadow:0 1px 0 rgba(255,255,255,.75);
+  background:linear-gradient(#f4fdff 0%,#a8ebff 48%,#44c4f4 52%,#9aeaff 100%);box-shadow:inset 0 1px 0 #fff,0 3px 8px rgba(0,100,170,.35)}
+button:hover,select:hover{filter:brightness(1.06) saturate(1.1)}button:active{transform:translateY(1px);box-shadow:inset 0 2px 5px rgba(0,80,140,.4)}
+button.on{background:linear-gradient(#e7ffd8 0%,#aef08a 48%,#4fcc3a 52%,#a8f58a 100%);border-color:#2f9a2a}
+select{padding-right:14px}
+.steps{padding:18px 22px}.steps h2{margin:0 0 8px;font-size:1.05rem}
+.steps ol{margin:0;padding:0;list-style:none;counter-reset:s}
+.steps li{counter-increment:s;display:flex;gap:12px;align-items:baseline;padding:5px 0}
+.steps li::before{content:counter(s);flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-size:.8rem;
+  background:radial-gradient(circle at 35% 28%,#c8f6ff,#21a8ee 60%,#0a6bb8);box-shadow:0 2px 5px rgba(0,80,150,.45)}
+.steps .st{flex:1;min-width:0}.steps b{min-width:5.2rem;display:inline-block}.steps span{color:var(--soft)}
+.snip{margin:6px 0 4px;padding:9px 12px;border-radius:12px;overflow:auto;font:.78rem/1.5 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:#08486f;background:linear-gradient(rgba(255,255,255,.75),rgba(225,247,255,.5));border:1px solid rgba(255,255,255,.9);box-shadow:inset 0 1px 3px rgba(0,80,140,.18)}
+footer{margin-top:22px;text-align:center;color:var(--soft);font-size:.9rem}footer a{color:var(--ink);font-weight:700}
+@media (prefers-reduced-motion:reduce){.bubble,.cloud{animation:none}}
+/* hero: aero orbs and fluids. Scrolling pushes it up and away to reveal the page */
+#hero{position:fixed;inset:0;z-index:20;overflow:hidden;will-change:transform,opacity;background:#7fd4ff}
+#hero .aero{position:absolute;inset:-4%;background:url(assets/aero.jpg) center/cover;filter:saturate(1.15) brightness(1.08);animation:aerodrift 40s ease-in-out infinite alternate}
+@keyframes aerodrift{from{transform:scale(1.04) translate(-1.5%,0)}to{transform:scale(1.1) translate(1.5%,-1%)}}
+#hero .veil{position:absolute;inset:0;background:radial-gradient(120% 90% at 78% -8%,rgba(255,255,255,.85),rgba(255,255,255,0) 52%),linear-gradient(rgba(255,255,255,.28),rgba(255,255,255,0) 55%)}
+#hero .ribbons{position:absolute;inset:0;width:100%;height:100%}
+.rb{fill:none;stroke-linecap:round}
+.rb.wide{stroke:url(#rg);stroke-width:34;opacity:.55;filter:blur(1.5px)}
+.rb.core{stroke:#fff;stroke-width:5;opacity:.9;stroke-dasharray:140 520;animation:flow 7s linear infinite;filter:drop-shadow(0 0 9px #fff)}
+.rb.core.b{animation-duration:9.5s;animation-delay:-3s}.rb.core.c{animation-duration:12s;animation-delay:-6s}
+@keyframes flow{to{stroke-dashoffset:-660}}
+.orb{position:absolute;left:var(--x);top:var(--y);width:var(--s);aspect-ratio:1;border-radius:50%;overflow:hidden;
+  transform:translate(-50%,calc(-50% + var(--ty,0px)));border:1px solid rgba(255,255,255,.85);
+  box-shadow:inset 0 0 3.2vmin rgba(255,255,255,.7),inset 0 -2.4vmin 4.5vmin hsla(var(--h),90%,60%,.55),0 2.4vmin 5vmin rgba(0,90,170,.35);
+  animation:bob 6s ease-in-out infinite;animation-delay:var(--d,0s)}
+.orb::before{content:"";position:absolute;inset:-35%;background:conic-gradient(hsl(var(--h),95%,58%),hsl(calc(var(--h) + 45),95%,70%),#fff,hsl(calc(var(--h) - 45),90%,60%),hsl(var(--h),95%,58%));filter:blur(3.6vmin);animation:swirl var(--t,16s) linear infinite}
+.orb::after{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(ellipse 38% 26% at 33% 20%,rgba(255,255,255,.95),rgba(255,255,255,0) 100%),radial-gradient(circle at 50% 118%,rgba(255,255,255,.7),transparent 52%),linear-gradient(rgba(255,255,255,.38),transparent 46%)}
+@keyframes swirl{to{transform:rotate(360deg)}}@keyframes bob{50%{margin-top:-1.4vmin}}
+#hero .htitle{font-family:"Fredoka",var(--font);text-transform:uppercase;position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;margin:0;pointer-events:none;font-weight:800;letter-spacing:-.02em;font-size:clamp(2.4rem,10.5vw,7.6rem);line-height:1;
+  background:linear-gradient(#fff 0%,#d8f6ff 38%,#55c8ff 52%,#1f8fe6 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(2px 0 0 #0a62ad) drop-shadow(-2px 0 0 #0a62ad) drop-shadow(0 2px 0 #0a62ad) drop-shadow(0 -2px 0 #0a62ad) drop-shadow(0 6px 0 rgba(0,70,140,.5)) drop-shadow(0 18px 26px rgba(0,90,180,.5))}
+#hero .down{position:absolute;left:50%;bottom:6vh;transform:translateX(-50%);padding:10px 26px;border-radius:99px;cursor:pointer;font:800 .95rem var(--font);letter-spacing:.2em;color:var(--ink);text-transform:uppercase;
+  background:linear-gradient(#f4fdff 0%,#a8ebff 48%,#44c4f4 52%,#9aeaff 100%);border:1px solid #1a8cc8;box-shadow:inset 0 1px 0 #fff,0 4px 12px rgba(0,100,170,.4);animation:nudge 2s ease-in-out infinite}
+@keyframes nudge{50%{transform:translate(-50%,6px)}}
+.spacer{height:100vh}
+
+@media (prefers-reduced-motion:reduce){#hero .aero,.orb,.orb::before,.rb.core,#hero .down{animation:none}}
+
+</style>
+</head>
+<body>
+<div class="sun"></div>
+<svg class="hills" viewBox="0 0 1200 200" preserveAspectRatio="none" aria-hidden="true">
+  <defs><linearGradient id="h1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b6f06a"/><stop offset="1" stop-color="#3fb34f"/></linearGradient>
+  <linearGradient id="h2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8be25a"/><stop offset="1" stop-color="#1f9a45"/></linearGradient></defs>
+  <path d="M0 120 C180 60 330 70 520 112 C720 154 900 70 1200 100 V200 H0Z" fill="url(#h1)" opacity=".9"/>
+  <path d="M0 160 C240 110 420 130 640 160 C860 190 1000 120 1200 150 V200 H0Z" fill="url(#h2)"/>
+</svg>
+
+<div id="hero">
+  <div class="aero"></div><div class="veil"></div>
+  <svg class="ribbons" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e9fdff"/><stop offset=".5" stop-color="#8fe4ff"/><stop offset="1" stop-color="#d8ffd0"/></linearGradient></defs>
+    <path class="rb wide" d="M-100 300 C 220 170, 430 450, 780 310 S 1290 200, 1700 350"/>
+    <path class="rb core" d="M-100 300 C 220 170, 430 450, 780 310 S 1290 200, 1700 350"/>
+    <path class="rb wide" d="M-100 520 C 260 420, 480 650, 880 510 S 1310 430, 1700 570"/>
+    <path class="rb core b" d="M-100 520 C 260 420, 480 650, 880 510 S 1310 430, 1700 570"/>
+    <path class="rb wide" d="M-100 720 C 250 650, 560 800, 900 690 S 1350 640, 1700 760"/>
+    <path class="rb core c" d="M-100 720 C 250 650, 560 800, 900 690 S 1350 640, 1700 760"/>
+  </svg>
+  <div class="orb" style="--x:20%;--y:28%;--s:21vmin;--h:195;--t:15s;--d:0s"></div>
+  <div class="orb" style="--x:47%;--y:22%;--s:15vmin;--h:150;--t:19s;--d:-1.5s"></div>
+  <div class="orb" style="--x:76%;--y:34%;--s:24vmin;--h:210;--t:13s;--d:-3s"></div>
+  <div class="orb" style="--x:26%;--y:72%;--s:18vmin;--h:130;--t:17s;--d:-2s"></div>
+  <div class="orb" style="--x:54%;--y:76%;--s:23vmin;--h:185;--t:14s;--d:-4s"></div>
+  <div class="orb" style="--x:82%;--y:70%;--s:16vmin;--h:225;--t:18s;--d:-5s"></div>
+  <h1 class="htitle">wind tunnel</h1>
+  <div class="down" id="down">scroll ↓</div>
+</div>
+<div class="spacer"></div>
+
+<main>
+  <span class="sub">drag the ball to move it</span>
+
+  <section class="glass stage">
+    <div class="water"><canvas id="c" width="1024" height="576"></canvas><div id="grab" title="drag me"></div></div>
+    <div class="row">
+      <button id="pause" type="button">Pause</button>
+      <button id="clear" type="button">Clear</button>
+      <button id="wind" type="button" class="on">Wind: on</button>
+      <button id="ends" type="button" class="on">Box: closed</button>
+      <select id="shape" aria-label="Obstacle shape"><option value="circle">Ball</option><option value="square">Block</option></select>
+      <select id="grid" aria-label="Grid size"><option value="192x108">192 × 108</option><option value="256x144" selected>256 × 144</option><option value="384x216">384 × 216</option></select>
+      <span id="fps" style="margin-left:auto;color:var(--soft);font-weight:700;font-size:.85rem"></span>
+    </div>
+  </section>
+
+  <section class="glass controls">
+    <label class="ctl">Wind speed<output id="o_wind"></output><input id="wind_s" type="range" min="0.02" max="0.4" step="0.01" value="0.1"></label>
+    <label class="ctl">Viscosity<output id="o_visc"></output><input id="visc" type="range" min="0" max="0.01" step="0.000001" value="0"></label>
+    <label class="ctl">Diffusion<output id="o_diff"></output><input id="diff" type="range" min="0" max="0.01" step="0.000001" value="0.000001"></label>
+    <label class="ctl">Obstacle size<output id="o_size"></output><input id="size" type="range" min="0.04" max="0.26" step="0.005" value="0.1"></label>
+    <label class="ctl">Solver iterations<output id="o_iter"></output><input id="iter" type="range" min="4" max="40" step="1" value="20"></label>
+  </section>
+
+  <section class="glass steps">
+    <h2>every frame</h2>
+    <ol>
+      <li><div class="st"><b>diffuse</b><span>spread the velocity out (viscosity)</span>
+<pre class="snip">const a = dt * visc * ny * ny;
+x[k] = (x0[k] + a * (x[k-1] + x[k+1] + x[k-W] + x[k+W])) / (1 + 4*a);   // a few Gauss-Seidel sweeps</pre></div></li>
+      <li><div class="st"><b>project</b><span>solve for pressure so the flow neither gains nor loses volume</span>
+<pre class="snip">div[k] = -0.5 * h * (u[k+1] - u[k-1] + v[k+W] - v[k-W]);
+solveLin(0, p, div, 1, 4);                  // pressure
+u[k] -= 0.5 * (p[k+1] - p[k-1]) / h;        // remove the pile-up
+v[k] -= 0.5 * (p[k+W] - p[k-W]) / h;</pre></div></li>
+      <li><div class="st"><b>advect</b><span>carry everything along its own flow, by tracing each cell backwards</span>
+<pre class="snip">x = i - dt0 * u[k];  y = j - dt0 * v[k];    // where did this cell's fluid come from?
+d[k] = s0*(t0*d0[q] + t1*d0[q+W]) + s1*(t0*d0[q+1] + t1*d0[q+1+W]);</pre></div></li>
+      <li><div class="st"><b>project</b><span>again, to clean up what advection leaves behind</span>
+<pre class="snip">project(u, v, u0, v0);</pre></div></li>
+      <li><div class="st"><b>obstacle</b><span>the ball is solid: its cells are held at zero in the boundary step, so the flow has to bend around it</span>
+<pre class="snip">for (const k of solidList) x[k] = 0;        // no velocity and no dye inside</pre></div></li>
+      <li><div class="st"><b>dye</b><span>a band of colour is fed in on the left, then it rides the flow like everything else</span>
+<pre class="snip">d[k] += 10;                                 // source, middle third of the height
+advect(0, d, d0, u, v);</pre></div></li>
+    </ol>
+  </section>
+
+  <footer>source and the original Processing sketch: <a href="https://github.com/strat0-s/wind-tunnel">github.com/strat0-s/wind-tunnel</a></footer>
+</main>
+
+<script type="module">
+import { Fluid } from "./fluid.js";
+const $ = (id) => document.getElementById(id);
+
+/* ---------- sky ---------- */
+const rnd = (a, b) => a + Math.random() * (b - a);
+for (let i = 0; i < 52; i++) {
+  const d = document.createElement("div"), s = i % 6 === 0 ? rnd(80, 140) : rnd(14, 70);
+  d.className = "bubble"; d.style.cssText = `width:${s}px;height:${s}px;left:${rnd(-2, 100)}vw;animation-duration:${rnd(14, 36)}s;animation-delay:${-rnd(0, 34)}s;opacity:${rnd(0.55, 1)}`; document.body.prepend(d);
+}
+for (let i = 0; i < 4; i++) { const d = document.createElement("div"); d.className = "cloud"; d.style.cssText = `width:${rnd(14, 26)}vmin;top:${rnd(3, 32)}vh;animation-duration:${rnd(120, 220)}s;animation-delay:${-rnd(0, 200)}s;opacity:${rnd(0.5, 0.85)}`; document.body.prepend(d); }
+
+/* ---------- hero: scroll reveals the page ---------- */
+const hero = $("hero"), orbs = [...hero.querySelectorAll(".orb")], forced = new URLSearchParams(location.search).get("hero");
+for (let i = 0; i < 30; i++) { const d = document.createElement("div"), s = i % 6 === 0 ? rnd(70, 120) : rnd(14, 64); d.className = "bubble"; d.style.cssText = `width:${s}px;height:${s}px;left:${rnd(0, 100)}vw;animation-duration:${rnd(14, 30)}s;animation-delay:${-rnd(0, 28)}s;opacity:${rnd(0.6, 1)}`; hero.appendChild(d); }
+function onScroll() {
+  const p = forced !== null ? +forced : Math.min(1, scrollY / innerHeight);
+  hero.style.opacity = 1 - Math.max(0, (p - 0.5) / 0.5); hero.style.transform = `translateY(${-p * 14}%) scale(${1 + p * 0.16})`;
+  orbs.forEach((o, i) => o.style.setProperty("--ty", `${-p * innerHeight * (0.22 + 0.12 * (i % 3))}px`));
+  hero.style.pointerEvents = p > 0.9 ? "none" : "auto"; hero.hidden = p >= 1;
+}
+
+addEventListener("scroll", onScroll, { passive: true }); onScroll();
+$("down").onclick = () => scrollTo({ top: innerHeight, behavior: "smooth" });
+
+/* ---------- simulation ---------- */
+const cv = $("c"), ctx = cv.getContext("2d");
+let fluid, nx, ny, off, octx, img, paused = false;
+const ob = { shape: "circle", x: 0, y: 0, r: 0 };
+function build(w, h) {
+  const keepX = fluid ? ob.x / nx : 0.28, keepY = fluid ? ob.y / ny : 0.5;
+  nx = w; ny = h; fluid = new Fluid(nx, ny, { iter: +$("iter").value, visc: +$("visc").value, diff: +$("diff").value, wind: +$("wind_s").value });
+  fluid.windOn = $("wind").classList.contains("on"); fluid.box = $("ends").classList.contains("on");
+  off = document.createElement("canvas"); off.width = nx; off.height = ny; octx = off.getContext("2d"); img = octx.createImageData(nx, ny);
+  ob.x = keepX * nx; ob.y = keepY * ny; applyObstacle(); fit();
+}
+function applyObstacle() { ob.shape = $("shape").value; ob.r = +$("size").value * ny; fluid.setObstacle(ob.shape, ob.x, ob.y, ob.r); }
+function fit() {
+  const w = cv.parentElement.clientWidth, dpr = Math.min(devicePixelRatio || 1, 2);
+  cv.width = Math.round(w * dpr); cv.height = Math.round(w * dpr * ny / nx);
+}
+addEventListener("resize", fit);
+
+// colours exactly as the sketch: fill(hue = (d + 50) % 255, saturation = 200, brightness = d), HSB out of 255, black background, one square per cell
+const LUT = new Uint8Array(255 * 3);
+for (let h = 0; h < 255; h++) {
+  const h6 = (h / 255) * 6, i = Math.floor(h6) % 6, f = h6 - Math.floor(h6), sat = 200 / 255, p = 1 - sat, q = 1 - sat * f, t = 1 - sat * (1 - f);
+  const [r, g, b] = [[1, t, p], [q, 1, p], [p, 1, t], [p, q, 1], [t, p, 1], [1, p, q]][i];
+  LUT[h * 3] = r * 255; LUT[h * 3 + 1] = g * 255; LUT[h * 3 + 2] = b * 255;
+}
+function render() {
+  const { d: dens, solid, W } = fluid, px = img.data;
+  for (let j = 1; j <= ny; j++) { let k = 1 + W * j, p = (j - 1) * nx * 4; for (let i = 1; i <= nx; i++, k++, p += 4) {
+    const v = solid[k] ? 0 : dens[k]; px[p + 3] = 255;
+    if (v <= 0) { px[p] = px[p + 1] = px[p + 2] = 0; continue; }
+    const hue = ((v + 50) % 255) | 0, br = Math.min(255, v) / 255;
+    px[p] = LUT[hue * 3] * br; px[p + 1] = LUT[hue * 3 + 1] * br; px[p + 2] = LUT[hue * 3 + 2] * br;
+  } }
+  octx.putImageData(img, 0, 0);
+  const w = cv.width, h = cv.height; ctx.imageSmoothingEnabled = false; ctx.drawImage(off, 0, 0, w, h);
+  drawObstacle(w / nx); placeGrab();
+}
+function drawObstacle(sc) {   // as in the sketch: a black circle (or a red square), grey outline
+  const cx = (ob.x - 0.5) * sc, cy = (ob.y - 0.5) * sc, r = ob.r * sc;
+  ctx.lineWidth = Math.max(1, sc * 0.18); ctx.strokeStyle = "rgb(153,153,153)";
+  if (ob.shape === "circle") { ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill(); ctx.stroke(); }
+  else { ctx.fillStyle = "rgb(255,0,0)"; ctx.fillRect(cx - r, cy - r, r * 2, r * 2); ctx.strokeRect(cx - r, cy - r, r * 2, r * 2); }
+}
+
+/* ---------- the ball is the only thing you drag ---------- */
+const grab = $("grab"); let dragging = false;
+function placeGrab() {
+  const r = ob.r * 1.12, cx = ((ob.x - 0.5) / nx) * 100, cy = ((ob.y - 0.5) / ny) * 100, wp = ((r * 2) / nx) * 100, hp = ((r * 2) / ny) * 100;
+  grab.style.cssText = `left:${cx - wp / 2}%;top:${cy - hp / 2}%;width:${wp}%;height:${hp}%;border-radius:${ob.shape === "circle" ? "50%" : "8%"}`;
+}
+const toGrid = (e) => { const b = cv.getBoundingClientRect(); return [((e.clientX - b.left) / b.width) * nx + 0.5, ((e.clientY - b.top) / b.height) * ny + 0.5]; };
+grab.addEventListener("pointerdown", (e) => { dragging = true; grab.setPointerCapture(e.pointerId); e.preventDefault(); });
+grab.addEventListener("pointermove", (e) => {
+  if (!dragging) return; const [x, y] = toGrid(e);
+  ob.x = Math.min(nx - ob.r - 2, Math.max(ob.r + 2, x)); ob.y = Math.min(ny - ob.r - 2, Math.max(ob.r + 2, y)); fluid.setObstacle(ob.shape, ob.x, ob.y, ob.r);
+});
+const endDrag = () => { dragging = false; }; grab.addEventListener("pointerup", endDrag); grab.addEventListener("pointercancel", endDrag);
+
+/* ---------- controls ---------- */
+const fmt = { wind_s: (v) => v.toFixed(2), visc: (v) => v.toExponential(1), diff: (v) => v.toExponential(1), size: (v) => Math.round(v * 100) + "%", iter: (v) => v };
+const outId = { wind_s: "o_wind", visc: "o_visc", diff: "o_diff", size: "o_size", iter: "o_iter" };
+function sync() {
+  for (const id of Object.keys(fmt)) $(outId[id]).textContent = fmt[id](+$(id).value);
+  if (!fluid) return; fluid.wind = +$("wind_s").value; fluid.visc = +$("visc").value; fluid.diff = +$("diff").value; fluid.iter = +$("iter").value;
+}
+for (const id of Object.keys(fmt)) $(id).addEventListener("input", () => { sync(); if (id === "size") applyObstacle(); });
+$("shape").onchange = applyObstacle;
+$("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "Play" : "Pause"; $("pause").classList.toggle("on", paused); };
+$("clear").onclick = () => fluid.clear();
+$("ends").onclick = () => { const o = $("ends").classList.toggle("on"); $("ends").textContent = o ? "Box: closed" : "Tunnel: open ends"; fluid.box = o; fluid.clear(); };
+$("wind").onclick = () => { const o = $("wind").classList.toggle("on"); $("wind").textContent = "Wind: " + (o ? "on" : "off"); fluid.windOn = o; };
+$("grid").onchange = () => { const [w, h] = $("grid").value.split("x").map(Number); build(w, h); };
+
+sync(); { const [w, h] = $("grid").value.split("x").map(Number); build(w, h); }
+for (let i = 0, n = +new URLSearchParams(location.search).get("warm") || 0; i < n; i++) fluid.step();   // ?warm=300 pre-runs the sim (for screenshots)
+let frames = 0, t0 = performance.now();
+(function loop() {
+  if (!paused) fluid.step();
+  render();
+  if (++frames === 30) { const t = performance.now(); $("fps").textContent = Math.round(30000 / (t - t0)) + " fps"; frames = 0; t0 = t; }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
